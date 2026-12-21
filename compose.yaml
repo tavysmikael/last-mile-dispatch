@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:17.10
+    environment:
+      POSTGRES_USER: dispatch
+      POSTGRES_PASSWORD: dispatch
+      POSTGRES_DB: dispatch
+    ports:
+      - "127.0.0.1:${DISPATCH_DB_PORT:-55432}:5432"
+    volumes:
+      - dispatch-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "dispatch", "-d", "dispatch"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+volumes:
+  dispatch-db:

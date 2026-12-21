@@ -1,0 +1,5 @@
+rastreio,destinatario,cep,logradouro,numero,bairro,cidade,complemento
+LMD-CSV-201,Pessoa Fictícia,80000-000,Rua Exemplo,12,Centro,Curitiba,
+,Pessoa Sem Código,,Rua Exemplo,15,Centro,Curitiba,
+LMD-CSV-202,Pessoa Fictícia,80000-000,Rua Exemplo,12,Centro,Curitiba,Bloco B
+LMD-CSV-201,Pessoa Duplicada,,Rua Exemplo,12,Centro,Curitiba,
