@@ -1,4 +1,5 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from uuid import uuid4
 
@@ -152,3 +153,24 @@ def test_optimizer_preserves_constraints_and_all_stops():
     assert optimize(route()["stops"], departure=700)["suggested"]["violations"] == [
         "norte"
     ]
+
+
+@pytest.mark.skipif(
+    engine.dialect.name != "postgresql", reason="requires PostgreSQL row locking"
+)
+def test_concurrent_delivery_retries_return_one_receipt():
+    current = route()
+    event = json.dumps(
+        {
+            "id": str(uuid4()),
+            "parcelId": "demo-101",
+            "revision": current["planningRevision"],
+            "status": "delivered",
+        }
+    )
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = pool.map(submit, [event, event])
+    assert first.status_code == second.status_code == 200
+    assert first.json() == second.json()
+    with engine.connect() as connection:
+        assert len(connection.execute(events.select()).all()) == 1
