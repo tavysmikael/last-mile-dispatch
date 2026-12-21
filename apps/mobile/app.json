@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name":"Last Mile Dispatch", "slug":"last-mile-dispatch", "scheme":"lastmiledispatch",
+    "version":"0.1.0", "orientation":"portrait",
+    "ios":{"bundleIdentifier":"com.tavysmikael.lastmiledispatch","supportsTablet":true},
+    "android":{"package":"com.tavysmikael.lastmiledispatch"},
+    "plugins":[
+      ["expo-camera",{"cameraPermission":"Permita ler códigos de etiquetas.","recordAudioAndroid":false}],
+      ["expo-image-picker",{"photosPermission":"Permita importar etiquetas de entrega.","cameraPermission":"Permita fotografar etiquetas e comprovantes.","microphonePermission":false}],
+      "expo-sqlite"
+    ]
+  }
+}
