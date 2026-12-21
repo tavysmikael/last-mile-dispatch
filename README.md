@@ -15,7 +15,7 @@ npm ci
 python3.13 -m venv .venv
 .venv/bin/python -m pip install -r apps/api/requirements.txt
 docker compose up -d --wait db
-cp .env.example .env
+cp -n .env.example .env
 set -a; source .env; set +a
 cd apps/api
 ../../.venv/bin/python -m alembic upgrade head
@@ -84,7 +84,7 @@ npm exec -w @dispatch/web -- playwright install chromium
 DISPATCH_PYTHON="$PWD/.venv/bin/python" E2E_DATABASE_URL=sqlite:///e2e-$(date +%s).db npm run e2e -w @dispatch/web
 ```
 
-Os testes de API **apagam os registros do banco indicado em `DATABASE_URL`**. Nunca aponte esses testes para um banco operacional. A [CI](.github/workflows/ci.yml) usa PostgreSQL descartável, valida upgrade/downgrade, roda lint, tipos, testes, build e Playwright, e tem job para gerar o APK. Use o [registro de validação](docs/validacao.md) para evidências, benchmarks e limitações de teste.
+Os testes de API **apagam os registros do banco indicado em `DATABASE_URL`**. Nunca aponte esses testes para um banco operacional. A [CI](.github/workflows/ci.yml) usa PostgreSQL descartável, valida upgrade/downgrade, roda lint, tipos, testes, build e Playwright. O job Android exporta `last-mile-dispatch-dev-apk` (development build/Metro) e `last-mile-dispatch-offline-demo-apk` (JS embarcado, assinatura de teste) e tenta a inicialização do APK embarcado em emulador. Veja o [registro de validação](docs/validacao.md) para os resultados e limites.
 
 ## Dados, configuração e limites
 
