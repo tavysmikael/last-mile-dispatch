@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator, AppState, Image, Linking, Platform, Pressable, ScrollView,
   StyleSheet, Switch, Text, TextInput, View,
@@ -8,10 +8,11 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Picker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { randomUUID } from 'expo-crypto';
+import { File } from 'expo-file-system';
 import NetInfo from '@react-native-community/netinfo';
 import { extractTextFromImage, isSupported } from 'expo-text-extractor';
 import {
-  ApiError, createApi, fields, json, parseLabel, requiredFields, sampleLines, statuses,
+  ApiError, createApi, fields, formatClock, json, parseLabel, requiredFields, sampleLines, statuses,
   type Candidate, type Label, type Parcel, type Plan, type Point, type Receipt, type Route,
 } from '@dispatch/contracts';
 import { openStorage, type QueuedDelivery, type Storage } from './storage';
@@ -19,6 +20,8 @@ import { openStorage, type QueuedDelivery, type Storage } from './storage';
 const demo = process.env.EXPO_PUBLIC_DEMO === '1';
 const base = process.env.EXPO_PUBLIC_API_URL ??
   (Platform.OS === 'android' ? 'http://10.0.2.2:8000' : 'http://127.0.0.1:8000');
+const uploadUnavailable = 'Servidor indisponível. A fila permanece guardada neste aparelho.';
+const routeUnavailable = 'Não foi possível atualizar. A rota salva permanece disponível.';
 type Tab = 'Minha rota' | 'Etiqueta' | 'Carga';
 type Scan = 'label' | 'load';
 type Attempt = { parcel: Parcel; status: 'delivered' | 'attempted'; note: string; uri?: string };
@@ -63,6 +66,12 @@ function Driver({ token }: { token: string }) {
   const lastScan = useRef('');
   const [loadCode, setLoadCode] = useState('');
   const [permission, askPermission] = useCameraPermissions();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const recording = !!attempt;
+
+  useEffect(() => {
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [tab, recording, scan]);
 
   useEffect(() => {
     let active = true;
@@ -77,7 +86,7 @@ function Driver({ token }: { token: string }) {
     return () => { active = false; };
   }, [token]);
   useEffect(() => NetInfo.addEventListener(state => {
-    setOnline(state.isConnected === true && state.isInternetReachable !== false);
+    setOnline(state.isConnected === true);
   }), []);
 
   const cache = useCallback(async (storage: Storage, incoming: Route) => {
@@ -93,7 +102,7 @@ function Driver({ token }: { token: string }) {
         const form = new FormData();
         form.append('event', JSON.stringify(job.event));
         if (job.uri) {
-          form.append('photo', { uri: job.uri, name: 'proof.jpg', type: 'image/jpeg' } as unknown as Blob);
+          form.append('photo', new File(job.uri), 'proof.jpg');
         }
         try {
           const result = await request<Receipt>('/deliveries', { method: 'POST', body: form });
@@ -105,16 +114,20 @@ function Driver({ token }: { token: string }) {
             await store.markError(job, error.message);
             if (error.status === 401) break;
           } else {
-            setNotice('Servidor indisponível. A fila permanece guardada neste aparelho.');
+            setNotice(uploadUnavailable);
             break;
           }
         }
       }
-      setQueued(await store.queued());
+      const remaining = await store.queued();
+      setQueued(remaining);
       setReceipts(await store.countReceipts());
       await cache(store, await request<Route>('/route'));
+      if (!remaining.length) {
+        setNotice(current => current === uploadUnavailable || current === routeUnavailable ? '' : current);
+      }
     } catch (error) {
-      setNotice(error instanceof ApiError ? error.message : 'Não foi possível atualizar. A rota salva permanece disponível.');
+      setNotice(error instanceof ApiError ? error.message : routeUnavailable);
     } finally { syncLock.current = false; }
   }, [store, online, request, cache]);
 
@@ -149,6 +162,13 @@ function Driver({ token }: { token: string }) {
     setLabel(incoming); setCandidate(undefined); setCandidates([]); setLatitude(''); setLongitude('');
   }
 
+  function resetLabel(incoming = parseLabel([]), requirePhoto = false) {
+    scannedCode.current = '';
+    updateLabel(incoming);
+    setPreview(undefined);
+    setPhotoRequired(requirePhoto);
+  }
+
   async function capture(camera: boolean) {
     const selected = await picture(camera, true);
     if (!selected) return;
@@ -174,6 +194,7 @@ function Driver({ token }: { token: string }) {
     if (draft || !online) {
       await store.saveDraft({ label: normalized, photoRequired });
       setLocalDrafts(await store.drafts());
+      resetLabel();
       setNotice('Rascunho guardado neste aparelho. Confirme o endereço quando estiver online.');
       return;
     }
@@ -188,8 +209,7 @@ function Driver({ token }: { token: string }) {
     await cache(store, saved);
     await store.removeDraft(normalized.tracking);
     setLocalDrafts(await store.drafts());
-    scannedCode.current = '';
-    updateLabel(parseLabel([])); setPreview(undefined); setPhotoRequired(false);
+    resetLabel();
     setTab('Minha rota');
     setNotice('Pacote adicionado à rota.');
   }
@@ -236,6 +256,8 @@ function Driver({ token }: { token: string }) {
   }
 
   const queuedIds = new Set(queued.map(job => job.event.parcelId));
+  const failedCount = queued.filter(job => job.error).length;
+  const waitingCount = queued.length - failedCount;
   const parcels = route?.stops.flatMap(stop => stop.parcels) ?? [];
   const next = route?.stops.find(stop => stop.parcels.some(parcel => parcel.status === 'pending' && !queuedIds.has(parcel.id)));
   const completed = parcels.filter(parcel => parcel.status !== 'pending' || queuedIds.has(parcel.id)).length;
@@ -268,7 +290,7 @@ function Driver({ token }: { token: string }) {
       <View><Text style={styles.brand}>LAST MILE DISPATCH</Text><Text style={styles.title}>{tab}</Text></View>
       <Text style={styles.connection}>{online ? 'Rede disponível' : 'Sem conexão'}</Text>
     </View>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
+    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.page}>
       {notice !== '' && <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>}
       {!store && !notice && <ActivityIndicator />}
       {attempt ? <View style={styles.card}>
@@ -293,6 +315,10 @@ function Driver({ token }: { token: string }) {
         <View style={styles.hero}>
           <Text style={styles.heroLabel}>PRÓXIMA PARADA</Text>
           <Text style={styles.heroTitle}>{next?.address ?? (route ? 'Nenhuma parada pendente' : 'Baixe sua rota')}</Text>
+          {next && <Text style={styles.heroLabel}>
+            {next.parcels.slice(0, 3).map(parcel => parcel.tracking).join(' · ')}
+            {next.parcels.length > 3 && ' · +' + (next.parcels.length - 3)}
+          </Text>}
           <Text style={styles.heroLabel}>{completed} de {parcels.length} pacotes registrados · {route ? 'Rota salva' : 'Sem rota salva'}</Text>
           {next && <Button title="Abrir navegação" variant="secondary" onPress={() => run(async () => {
             const [lon, lat] = next.point;
@@ -303,7 +329,7 @@ function Driver({ token }: { token: string }) {
         </View>
         <View style={styles.card}>
           <Text style={styles.heading}>Sincronização</Text>
-          <Text style={styles.text}>{receipts} sincronizados · {queued.filter(job => !job.error).length} pendentes · {queued.filter(job => job.error).length} com erro</Text>
+          <Text style={styles.text}>{receipts} {receipts === 1 ? 'sincronizado' : 'sincronizados'} · {waitingCount} {waitingCount === 1 ? 'pendente' : 'pendentes'} · {failedCount} com erro</Text>
           {queued.filter(job => job.error).map(job => <Text key={job.event.id} style={styles.notice}>
             {parcels.find(parcel => parcel.id === job.event.parcelId)?.tracking ?? 'Entrega'}: {job.error}
           </Text>)}
@@ -328,7 +354,10 @@ function Driver({ token }: { token: string }) {
           </>}
           {route.stops.map((stop, index) => <View key={stop.id} style={styles.stop}>
             <Text style={styles.heading}>{index + 1}. {stop.address}</Text>
-            <Text style={styles.text}>{stop.fixed ? 'Fixada · ' : ''}{stop.service} min no local</Text>
+            <Text style={styles.text}>{stop.fixed ? 'Fixada · ' : ''}
+              {stop.window && stop.window.map(formatClock).join('–') + ' · '}
+              {stop.service} min no local
+            </Text>
             {stop.parcels.map(parcel => <View key={parcel.id} style={styles.parcel}>
               <Text style={styles.text}>{parcel.tracking} · {queuedIds.has(parcel.id) ? 'Na fila' : statuses[parcel.status]}</Text>
               {!queuedIds.has(parcel.id) && parcel.status !== 'delivered' && <Button
@@ -344,13 +373,15 @@ function Driver({ token }: { token: string }) {
           <Button title={preview ? 'Refazer foto' : 'Fotografar'} disabled={busy} onPress={() => run(() => capture(true))} />
           <Button title="Importar e recortar" variant="secondary" disabled={busy} onPress={() => run(() => capture(false))} />
           <Button title="Ler código" variant="secondary" disabled={busy} onPress={() => run(() => startScan('label'))} />
-          {demo && <Button title="Usar etiqueta fictícia" variant="secondary" onPress={() => updateLabel(parseLabel(sampleLines))} />}
+          {demo && <Button title="Usar etiqueta fictícia" variant="secondary" onPress={() => resetLabel(parseLabel(sampleLines))} />}
         </View>
         {preview && <Image source={{ uri: preview }} style={styles.photo} resizeMode="contain" />}
         {Object.entries(fields).map(([key, name]) => {
           const field = key as keyof Label;
           const missing = requiredFields.includes(field) && !label[field].trim();
-          return <Input key={field} label={missing ? name + ' · obrigatório' : name} value={label[field]} invalid={missing}
+          const uncertain = field === 'postalCode' && label.postalCode !== '' && !/^\d{5}-?\d{3}$/.test(label.postalCode.trim());
+          return <Input key={field} label={name + (missing ? ' · obrigatório' : uncertain ? ' · conferir formato' : '')}
+            value={label[field]} invalid={missing || uncertain}
             onChange={value => {
               setLabel(current => ({ ...current, [field]: value }));
               if (field !== 'tracking' && field !== 'recipient') {
@@ -373,7 +404,7 @@ function Driver({ token }: { token: string }) {
         <Button title="Confirmar e adicionar à rota" disabled={!online || !store || busy} onPress={() => run(() => saveLabel(false))} />
         <Button title="Guardar rascunho" variant="secondary" disabled={!store || busy} onPress={() => run(() => saveLabel(true))} />
         {draftRows.map(draft => <Button key={draft.label.tracking} title={'Revisar ' + draft.label.tracking} variant="secondary"
-          onPress={() => { updateLabel(draft.label); setPhotoRequired(draft.photoRequired); setPreview(undefined); }} />)}
+          onPress={() => resetLabel(draft.label, draft.photoRequired)} />)}
       </View> : <View style={styles.card}>
         <Text style={styles.heading}>Conferência de carregamento</Text>
         <Text style={styles.text}>{parcels.filter(parcel => parcel.loaded).length} conferidos · {parcels.filter(parcel => !parcel.loaded).length} pendentes</Text>

@@ -9,6 +9,7 @@ export type LocalDraft = { label: Label; photoRequired: boolean };
 export async function openStorage(base: string, token: string) {
   const scope = await digestStringAsync(CryptoDigestAlgorithm.SHA256, base + '\n' + token);
   const db = await openDatabaseAsync('dispatch-' + scope + '.db');
+  const photoFile = (eventId: string) => new File(Paths.document, scope + '-' + eventId + '.jpg');
   await db.execAsync(`
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS route (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL);
@@ -16,8 +17,13 @@ export async function openStorage(base: string, token: string) {
     CREATE TABLE IF NOT EXISTS drafts (tracking TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS receipts (id TEXT PRIMARY KEY);
   `);
+  function readJob(row: { value: string }): QueuedDelivery {
+    const job: QueuedDelivery = JSON.parse(row.value);
+    // Resolve against the current app container after a system or app update.
+    return { ...job, uri: job.uri ? photoFile(job.event.id).uri : undefined };
+  }
   const retained = await db.getAllAsync<{ value: string }>('SELECT value FROM outbox');
-  const photoUris = new Set(retained.map(row => (JSON.parse(row.value) as QueuedDelivery).uri));
+  const photoUris = new Set(retained.map(row => readJob(row).uri));
   for (const entry of Paths.document.list()) {
     if (entry instanceof File && entry.name.startsWith(scope + '-') && !photoUris.has(entry.uri)) entry.delete();
   }
@@ -34,13 +40,13 @@ export async function openStorage(base: string, token: string) {
     },
     async queued(): Promise<QueuedDelivery[]> {
       const rows = await db.getAllAsync<{ value: string }>('SELECT value FROM outbox ORDER BY rowid');
-      return rows.map(row => JSON.parse(row.value));
+      return rows.map(readJob);
     },
     async countReceipts() {
       return (await db.getFirstAsync<{ count: number }>('SELECT count(*) AS count FROM receipts'))?.count ?? 0;
     },
     async enqueue(event: Delivery, picture?: string) {
-      const destination = picture ? new File(Paths.document, scope + '-' + event.id + '.jpg') : undefined;
+      const destination = picture ? photoFile(event.id) : undefined;
       if (picture && destination) new File(picture).copy(destination);
       const job = { event, uri: destination?.uri };
       try {

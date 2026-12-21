@@ -33,6 +33,9 @@ export const requiredFields: (keyof Label)[] = ['tracking', 'street', 'number', 
 export const statuses: Record<Status, string> = {
   pending: 'Pendente', delivered: 'Entregue', attempted: 'Tentativa sem sucesso',
 };
+export function formatClock(minutes: number): string {
+  return Math.floor(minutes / 60).toString().padStart(2, '0') + ':' + (minutes % 60).toString().padStart(2, '0');
+}
 
 export function parseLabel(lines: string[], barcode = ''): Label {
   const values: Label = {

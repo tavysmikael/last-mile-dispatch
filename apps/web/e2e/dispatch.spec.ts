@@ -19,7 +19,7 @@ test('CSV review, route planning and a retried driver proof update the operator 
   });
   await expect(page.getByText(/Linha 3.*Rastreio ausente/)).toBeVisible();
   await page.getByRole('button', { name: 'Importar linhas válidas' }).click();
-  await expect(page.getByText('1 linhas salvas.')).toBeVisible();
+  await expect(page.getByText('1 linha salva.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Visão geral' }).click();
   await page.getByRole('button', { name: 'Revisar ' + identifier }).click();

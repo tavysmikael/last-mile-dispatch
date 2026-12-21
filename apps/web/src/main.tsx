@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import Papa from 'papaparse';
-import { createApi, fields, json, statuses, type Candidate, type Label, type Plan, type Point, type Route } from '@dispatch/contracts';
+import { createApi, fields, formatClock, json, statuses, type Candidate, type Label, type Plan, type Point, type Route } from '@dispatch/contracts';
 import { RouteMap } from './Map';
 import './style.css';
 
@@ -96,7 +96,7 @@ function Dashboard({ token, logout }: { token: string; logout: () => void }) {
           const malformed = result.errors.some(error => error.row === index);
           const error = malformed ? 'Colunas inconsistentes' : !label.tracking ? 'Rastreio ausente' :
             seen.has(label.tracking) ? 'Rastreio duplicado no CSV' : undefined;
-          seen.add(label.tracking);
+          if (!error) seen.add(label.tracking);
           return { label, row: index + 2, error };
         });
         setRows(preview);
@@ -232,7 +232,7 @@ function Dashboard({ token, logout }: { token: string; logout: () => void }) {
                 } catch (error) { results.push({ ...row, error: error instanceof Error ? error.message : 'Erro ao salvar' }); }
               }
               setRows(results);
-              setMessage(count + ' linhas salvas.');
+              setMessage(count + (count === 1 ? ' linha salva.' : ' linhas salvas.'));
               await refresh();
             })}>Importar linhas válidas</button>
           </>}
@@ -247,7 +247,6 @@ function Dashboard({ token, logout }: { token: string; logout: () => void }) {
 }
 
 type Settings = { fixed: boolean; service: number; window: [number, number] | null };
-const formatTime = (value: number) => Math.floor(value / 60).toString().padStart(2, '0') + ':' + (value % 60).toString().padStart(2, '0');
 function StopList({ route, onMove, onSettings, onProof }: {
   route: Route; onMove?: (index: number, previous: number) => void;
   onSettings?: (id: string, settings: Settings) => void; onProof?: (id: string) => void;
@@ -263,7 +262,7 @@ function StopList({ route, onMove, onSettings, onProof }: {
     return <li key={stop.id}>
     <span className="stop-index">{index + 1}</span>
     <div><strong>{stop.address}</strong><div className="stop-detail">
-      {stop.fixed && 'Parada fixada · '}{stop.window && stop.window.map(formatTime).join('–') + ' · '}
+      {stop.fixed && 'Parada fixada · '}{stop.window && stop.window.map(formatClock).join('–') + ' · '}
       {stop.service} min no local
     </div>
     {stop.parcels.map(parcel => <div key={parcel.id} className="parcel"><span>{parcel.tracking}</span>
@@ -288,8 +287,8 @@ function StopList({ route, onMove, onSettings, onProof }: {
       }}>
         <label>Fixar parada<input type="checkbox" name="fixed" defaultChecked={stop.fixed} /></label>
         <label>Duração (min)<input name="service" type="number" min="0" max="180" required defaultValue={stop.service} /></label>
-        <label>Janela de<input name="start" type="time" defaultValue={stop.window ? formatTime(stop.window[0]) : ''} /></label>
-        <label>Janela até<input name="end" type="time" defaultValue={stop.window ? formatTime(stop.window[1]) : ''} /></label>
+        <label>Janela de<input name="start" type="time" defaultValue={stop.window ? formatClock(stop.window[0]) : ''} /></label>
+        <label>Janela até<input name="end" type="time" defaultValue={stop.window ? formatClock(stop.window[1]) : ''} /></label>
         <button>Salvar restrições</button>
       </form>
     </details>}
