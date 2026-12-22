@@ -1,0 +1,23 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Etiqueta fictícia LMD-DEMO-104</title>
+<style>body{font:20px system-ui;margin:40px;color:#111}article{border:2px solid;padding:24px;width:max-content;background:white}p{margin:8px 0}.barcode{display:flex;align-items:stretch;height:86px;margin:16px 0 8px;padding:0 26px}</style>
+<article>
+  <strong>LAST MILE DISPATCH · ETIQUETA FICTÍCIA</strong>
+  <div class="barcode" aria-label="Código de rastreio LMD-DEMO-104"></div>
+  <p>Rastreio: LMD-DEMO-104</p>
+  <hr><p>Remetente: Depósito fictício</p><p>Cidade: Cidade do remetente</p>
+  <hr><p>Destinatário: Pessoa Demo</p><p>CEP: 80000-000</p>
+  <p>Logradouro: Rua Exemplo</p><p>Número: 12</p><p>Cidade: Curitiba</p>
+</article>
+<script>
+const encodings={L:0x043,M:0x142,D:0x019,'-':0x085,E:0x118,O:0x112,'1':0x121,'0':0x034,'4':0x031,'*':0x094};
+const barcode=document.querySelector('.barcode');
+for(const char of '*LMD-DEMO-104*'){
+  for(let i=8;i>=0;i--){
+    const bar=document.createElement('span');
+    bar.style.flex='0 0 '+(encodings[char]&(1<<i)?6:2)+'px';
+    bar.style.background=i%2===0?'black':'white';
+    barcode.append(bar);
+  }
+  const space=document.createElement('span');space.style.flex='0 0 2px';barcode.append(space);
+}
+</script>

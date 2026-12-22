@@ -1,0 +1,23 @@
+{
+  "name": "last-mile-dispatch",
+  "private": true,
+  "workspaces": [
+    "apps/mobile",
+    "apps/web",
+    "packages/contracts"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p apps/web && tsc --noEmit -p apps/mobile",
+    "test": "node --disable-warning=ExperimentalWarning --test packages/contracts/*.test.ts",
+    "build": "npm run build -w @dispatch/web",
+    "lint": "eslint apps/mobile/*.ts apps/mobile/*.tsx apps/web/src packages/contracts"
+  },
+  "devDependencies": {
+    "eslint": "^10.17.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.76.0"
+  }
+}
